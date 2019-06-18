@@ -616,7 +616,7 @@ vkCmdEndRenderPass();
 
 ...
 
-# Second render-pass, could be the same frame or a different frame
+# Second render-pass, could be the same or a different frame
 vkCmdBeginRenderPass();
   ...
 vkCmdEndRenderPass();
