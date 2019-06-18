@@ -618,7 +618,7 @@ vkCmdEndRenderPass();
 
 # Second render-pass, could be the same or a different frame
 vkCmdBeginRenderPass();
-  ...
+...
 vkCmdEndRenderPass();
 ```
 
