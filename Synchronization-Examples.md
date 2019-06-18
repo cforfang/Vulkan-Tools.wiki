@@ -559,7 +559,7 @@ This is an example of a WAW (Write-After-Write) hazard, which always require a m
 
 Additionally, as we're using an automatic layout transition (`initialLayout` differs from `layout`), it's important to make sure the transition does not happen too early. This commonly requires specifying a `VK_SUBPASS_EXTERNAL` subpass dependency explicitly, as the default implicit dependency (which has `srcStageMask = TOP`) is not sufficient. (See "Swapchain Image Acquire and Present" for another example of this.)
 
-This example use a `VK_SUBPASS_EXTERNAL` subpass dependency to achieve both goals, but as always a pipeline-barrier can also be used.
+This example use a `VK_SUBPASS_EXTERNAL` subpass dependency to achieve both goals (resolve WAW hazard, and hold back automatic layout transition), but as always a pipeline-barrier can also be used.
 
 ```c
 // We're using the depth buffer as a depth-stencil attachment
@@ -610,16 +610,16 @@ vkCreateRenderPass(...);
 ...
 
 # First render-pass
-vkCmdBeginRenderPass()
+vkCmdBeginRenderPass();
 ...
-vkCmdEndRenderPass()
+vkCmdEndRenderPass();
 
 ...
 
-# Second render-pass, either in the same frame or a different frame
-vkCmdBeginRenderPass()
-...
-vkCmdEndRenderPass()
+# Second render-pass, could be the same frame or a different frame
+vkCmdBeginRenderPass();
+  ...
+vkCmdEndRenderPass();
 ```
 
 # Transfer Dependencies
