@@ -553,7 +553,74 @@ vkCmdPipelineBarrier(
 vkCmdDraw(...);
 ```
 
+##### First render-pass writes to a depth attachment. Second render-pass re-uses the same depth attachment.
 
+This is an example of a WAW (Write-After-Write) hazard, which always require a memory dependency. Even if the render-pass does not read the output of the previous pass (in fact, in this example the previously image contents are explicitly not preserved by nature of transitioning from `UNDEFINED`) we still need a memory dependency to ensure writes to the image are not re-ordered.
+
+Additionally, as we're using an automatic layout transition (`initialLayout` differs from `layout`), it's important to make sure the transition does not happen too early. This commonly requires specifying a `VK_SUBPASS_EXTERNAL` subpass dependency explicitly, as the default implicit dependency (which has `srcStageMask = TOP`) is not sufficient. (See "Swapchain Image Acquire and Present" for another example of this.)
+
+This example use a `VK_SUBPASS_EXTERNAL` subpass dependency to achieve both goals; resolve the WAW hazard _and_ ensure automatic layout transition doesn't happen to early, but note that a pipeline-barrier can also be used.
+
+```c
+// We're using the depth buffer as a depth-stencil attachment
+VkAttachmentReference depthAttachment = {
+    .attachment = 0,
+    .layout     = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+
+VkAttachmentDescription depthFramebufferAttachment = {
+    ...
+    .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, // Want to clear the buffer at the start of the subpass
+    .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED, // No need to preserve previous image contents
+    .finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL // When done, leave it in the layout used in the subpass (no transition at the end)
+};
+
+// Subpass using the depth-buffer
+VkSubpassDescription subpass = {
+    ...
+    .pDepthStencilAttachment = &depthAttachment,
+    ...};
+
+// Use an incoming subpass-dependency to ensure:
+// * Previous use of the depth-buffer is complete (execution dependency).
+// * WAW hazard is resolved (e.g. caches are flushed and invalidated so old and new writes are not re-ordered).
+// * Transition from UNDEFINED -> VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL happens-after previous `EARLY/LATE_FRAGMENT_TESTS` use.
+// * Changes made to the image by the transition are accounted for by setting the appropriate dstAccessMask.
+VkSubpassDependency dependency = {
+    .srcSubpass = VK_SUBPASS_EXTERNAL,
+    .dstSubpass = 0,
+    .srcStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, // Both stages might have access the depth-buffer, so need both in src/dstStageMask
+    .dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+    .srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+    .dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+    .dependencyFlags = 0};
+
+VkRenderPassCreateInfo renderPassCreateInfo = {
+    ...
+    .attachmentCount = 1,
+    .pAttachments = &depthFramebufferAttachment,
+    .subpassCount = 1,
+    .pSubpasses = &subpass
+    .dependencyCount = 1,
+    .pDependencies = &dependency};
+
+vkCreateRenderPass(...);
+
+...
+
+# First render-pass
+vkCmdBeginRenderPass()
+...
+vkCmdEndRenderPass()
+
+...
+
+# Second render-pass, either in the same frame or a different frame
+vkCmdBeginRenderPass()
+...
+vkCmdEndRenderPass()
+```
 
 # Transfer Dependencies
 
